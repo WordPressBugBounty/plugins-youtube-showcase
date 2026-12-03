@@ -566,27 +566,67 @@ if (!function_exists('emd_create_rewrite_rules')) {
 	}
 }
 if (!function_exists('emd_get_std_pagenum')) {
+	/**
+	* AJAX handler for paginating standard list views.
+	* Patched to enforce capability checks, nonce validation, and function allow-listing.
+	*/
 	function emd_get_std_pagenum() {
-		$response = false;
-		$pageno = isset($_GET['pageno']) ? (int) $_GET['pageno'] : 1;
-		$myentity = isset($_GET['entity']) ? sanitize_text_field($_GET['entity']) : '';
-		$myview = isset($_GET['view']) ? sanitize_text_field($_GET['view']) : '';
-		$shc_count = isset($_GET['view_count']) ? (int) $_GET['view_count'] : 1;
-		$myapp = isset($_GET['app']) ? sanitize_text_field($_GET['app']) : '';
-		$atts_filter = isset($_GET['atts']) ? sanitize_text_field($_GET['atts']) : '';
-		$emd_paginate = isset($_GET['emd_paginate']) ? sanitize_text_field($_GET['emd_paginate']) : '';
-		if (!empty($myentity)) {
-			$args = Array('ajax_nav'=>1); 
-			$func_layout = $myapp . "_" . $myview . "_set_shc";
-			$atts['filter'] = $atts_filter;
-			$atts['emdpaginate'] = $emd_paginate;
-			$list_layout = $func_layout($atts, $args, '', $pageno, $shc_count);
-			if ($list_layout != '') {
-				echo wp_kses_post($list_layout);
-				die();
+		if ( false === check_ajax_referer( 'emd_paging_nonce', 'nonce', false ) ) {
+			wp_die( '', '', array( 'response' => 403 ) );
+		}
+		$pageno = isset($_GET['pageno']) ? min(max(1, absint($_GET['pageno'])), 1000) : 1;
+		$shc_count = isset($_GET['view_count']) ? min(max(1, absint($_GET['view_count'])), 50) : 1;
+		$myentity = isset($_GET['entity']) ? sanitize_key(wp_unslash($_GET['entity'])) : '';
+		$myview = isset($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : '';
+		$myapp = isset($_GET['app']) ? sanitize_key(wp_unslash($_GET['app'])) : '';
+
+		if(empty($myentity) || empty($myview) || empty($myapp)) {
+			wp_die('', '', array('response' => 400));
+		}
+		$myapp_allowed = str_replace('_', '-', $myapp);
+		$allowed_apps = get_option('emd_activated_plugins', array());
+		if(!is_array($allowed_apps) || !in_array($myapp_allowed, $allowed_apps, true)){
+			wp_die('', '', array('response' => 403));
+		}
+
+		$shc_list = get_option($myapp . '_shc_list', Array());
+		if(empty($shc_list['shcs']) || !array_key_exists($myview, $shc_list['shcs'])) {
+			wp_die('', '', array('response' => 400));
+		}
+
+		$func_layout = $myapp . '_' . $myview . '_set_shc';
+		if(!function_exists($func_layout)){
+			wp_die('', '', array('response' => 400));
+		}
+
+		$caps = get_option($myapp . '_add_caps', Array());
+		//if view_$myview is a key of caps , than not public view, check cap
+		if(!empty($caps) && array_key_exists('view_' . $myview, $caps)){
+			//Authorization: views need a capability.
+			if(!current_user_can('view_' . $myview)){
+				wp_die( '', '', array( 'response' => 403 ) );
 			}
 		}
-		echo false;
-		die();
+
+		$args = array( 'ajax_nav' => 1 );
+		$atts = array(
+			'filter'      => isset( $_GET['atts'] ) ? sanitize_text_field( wp_unslash( $_GET['atts'] ) ) : '',
+			'emdpaginate' => isset( $_GET['emd_paginate'] ) ? sanitize_key( wp_unslash( $_GET['emd_paginate'] ) ) : '',
+		);
+
+		$list_layout = call_user_func( $func_layout, $atts, $args, '', $pageno, $shc_count );
+		if(!empty($list_layout)){
+			$allowed = wp_kses_allowed_html( 'post' );
+			$allowed['input'] = array(
+			    'type'  => true,
+			    'name'  => true,
+			    'value' => true,
+			    'id'    => true,
+			    'class' => true,
+			);
+			echo wp_kses( $list_layout, $allowed );
+			wp_die();
+		}
+		wp_die( '', '', array( 'response' => 404 ) );
 	}
 }

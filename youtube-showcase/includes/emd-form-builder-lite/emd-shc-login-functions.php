@@ -82,7 +82,7 @@ function emd_form_builder_login_actions(){
 			} else {
 				if ( ! empty( $redirect_to ) ) {
 					// Request value is already validated above; settings value is admin-defined.
-					wp_redirect( $redirect_to );
+					wp_safe_redirect( $redirect_to );
 					exit;
 				}
 				$redirect_to = home_url();

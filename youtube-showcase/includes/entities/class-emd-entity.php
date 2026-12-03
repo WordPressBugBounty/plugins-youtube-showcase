@@ -590,11 +590,11 @@ class Emd_Entity {
 							}
 						}
 					}
-					wp_redirect(admin_url('post.php?post=' . $id . '&action=edit'));
+					wp_safe_redirect(admin_url('post.php?post=' . $id . '&action=edit'));
 					exit();
 				}
 				else {
-					wp_redirect(wp_get_referer());
+					wp_safe_redirect(wp_get_referer());
 					exit;
 				}
 			}
